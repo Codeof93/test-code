@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Irondequoit Mall</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:#000;overflow:hidden;font-family:Georgia,serif;}
+canvas{display:block;position:fixed;inset:0;}
+#title{position:fixed;inset:0;z-index:500;background:#0a0a0a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:40px;}
+#title h1{color:rgba(255,255,255,0.72);font-size:2.2rem;font-weight:normal;letter-spacing:8px;text-align:center;line-height:1.6;text-transform:lowercase;}
+.sub{color:rgba(255,255,255,0.14);font-size:.58rem;letter-spacing:4px;font-style:italic;text-align:center;line-height:2.4;}
+.tbtn{background:transparent;border:1px solid rgba(255,255,255,0.15);color:rgba(255,255,255,0.35);font-family:Georgia,serif;font-size:.6rem;letter-spacing:4px;padding:10px 26px;cursor:pointer;text-transform:lowercase;}
+#thought{position:fixed;top:36%;left:50%;transform:translate(-50%,-50%);width:min(500px,88vw);text-align:center;color:rgba(255,255,255,0.55);font-size:.72rem;letter-spacing:1.5px;line-height:2.2;font-style:italic;opacity:0;transition:opacity 2.5s;z-index:50;pointer-events:none;text-shadow:0 1px 20px rgba(0,0,0,1);}
+#hud{position:fixed;top:12px;left:16px;color:rgba(255,255,255,0.12);font-size:.48rem;letter-spacing:3px;z-index:50;pointer-events:none;display:none;}
+#hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);color:rgba(255,255,255,0.08);font-size:.43rem;letter-spacing:2px;z-index:50;pointer-events:none;display:none;white-space:nowrap;}
+#elev{position:fixed;bottom:50px;left:50%;transform:translateX(-50%);color:rgba(255,220,100,0.7);font-size:.58rem;letter-spacing:3px;z-index:50;pointer-events:none;opacity:0;transition:opacity .4s;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="title">
+  <h1>irondequoit mall<br>rochester, ny</h1>
+  <div class="sub">we are closing the interior of the mall<br>for our upcoming renovations.<br><br>thank you  mall management<br><br>wasd or arrow keys to walk  |  drag to look  |  E for elevator</div>
+  <button class="tbtn" id="go">enter the mall</button>
+</div>
+<div id="thought"></div>
+<div id="hud">main corridor</div>
+<div id="hint">wasd walk  |  drag look  |  E elevator</div>
+<div id="elev">press E for elevator</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+
+// =========================
+// CAMERA HEIGHT FIX
+// =========================
+var CAMERA_HEIGHT = 2.8;
+
+var W=window.innerWidth,H=window.innerHeight;
+var renderer=new THREE.WebGLRenderer({antialias:true,canvas:document.getElementById("c")});
+renderer.setSize(W,H);renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+
+var scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9aabb8);
+scene.fog=new THREE.FogExp2(0x9aabb8,0.013);
+
+var camera=new THREE.PerspectiveCamera(70,W/H,0.05,220);
+camera.rotation.order="YXZ";
+
+var clock=new THREE.Clock();
+var running=false;
+
+var yaw=Math.PI,pitch=0;
+var px=0,pz=50;
+
+var FLOORS=[0,4.35];
+var curFloor=0,inElev=false;
+
+var keys={},dragOn=false,mx=0,my=0;
+
+scene.add(new THREE.AmbientLight(0xb0c0cc,2.1));
+
+var sun=new THREE.DirectionalLight(0xd0dde8,1.3);
+sun.position.set(3,20,5);
+scene.add(sun);
+
+// =========================
+// ELEVATOR (FIXED HEIGHT)
+// =========================
+function nearElev(){
+  var dx=px,dz=pz+2;
+  return Math.sqrt(dx*dx+dz*dz)<3;
+}
+
+function useElev(){
+  if(inElev)return;
+  inElev=true;
+
+  var tgt=curFloor===0?1:0;
+
+  var tY=FLOORS[tgt]+CAMERA_HEIGHT;
+  var sY=FLOORS[curFloor]+CAMERA_HEIGHT;
+
+  var sT=Date.now(),dur=1800;
+
+  function step(){
+    var t=Math.min(1,(Date.now()-sT)/dur);
+    var e=t<0.5?2*t*t:-1+(4-2*t)*t;
+
+    camera.position.y=sY+(tY-sY)*e;
+
+    if(t<1){requestAnimationFrame(step);}
+    else{
+      curFloor=tgt;
+      camera.position.y=tY;
+      inElev=false;
+    }
+  }
+  step();
+}
+
+// =========================
+// CONTROLS
+// =========================
+document.getElementById("c").addEventListener("mousedown",function(e){
+  if(!running)return;
+  dragOn=true;mx=e.clientX;my=e.clientY;
+});
+
+document.addEventListener("mouseup",()=>dragOn=false);
+
+document.addEventListener("mousemove",function(e){
+  if(!running||!dragOn)return;
+
+  yaw-=(e.clientX-mx)*0.003;
+  pitch-=(e.clientY-my)*0.003;
+
+  pitch=Math.max(-0.35,Math.min(0.35,pitch));
+
+  mx=e.clientX;my=e.clientY;
+});
+
+document.addEventListener("keydown",function(e){
+  keys[e.code]=true;
+  if(e.code==="KeyE"&&nearElev())useElev();
+});
+
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+// =========================
+// ANIMATION
+// =========================
+var wt=0;
+
+function animate(){
+  requestAnimationFrame(animate);
+
+  var dt=Math.min(clock.getDelta(),0.05);
+  if(!running)return;
+
+  if(!inElev){
+    var sp=3.7;
+    var sy=Math.sin(yaw),cy=Math.cos(yaw);
+    var dx=0,dz=0;
+
+    if(keys.KeyW||keys.ArrowUp)dz-=1;
+    if(keys.KeyS||keys.ArrowDown)dz+=1;
+    if(keys.KeyA||keys.ArrowLeft)dx-=1;
+    if(keys.KeyD||keys.ArrowRight)dx+=1;
+
+    if(dx||dz){
+      var ln=Math.sqrt(dx*dx+dz*dz);
+      dx/=ln;dz/=ln;
+
+      px+=(sy*dz+cy*dx)*sp*dt;
+      pz+=(cy*dz-sy*dx)*sp*dt;
+
+      wt+=dt*sp*1.8;
+    }
+
+    var fy=FLOORS[curFloor]+CAMERA_HEIGHT+Math.sin(wt*2)*0.02*((dx||dz)?1:0);
+
+    camera.position.set(px,fy,pz);
+    camera.rotation.x=pitch;
+    camera.rotation.y=yaw;
+  }
+
+  renderer.render(scene,camera);
+}
+
+// =========================
+// START
+// =========================
+document.getElementById("go").onclick=function(){
+  document.getElementById("title").style.display="none";
+
+  px=0;pz=55;
+  yaw=Math.PI;pitch=0;
+
+  camera.position.set(0,CAMERA_HEIGHT,55);
+
+  running=true;
+  animate();
+};
+
+window.addEventListener("resize",function(){
+  W=window.innerWidth;H=window.innerHeight;
+  camera.aspect=W/H;
+  camera.updateProjectionMatrix();
+  renderer.setSize(W,H);
+});
+</script>
+</body>
+</html>
